@@ -42,6 +42,8 @@ data class Notice(
     val key: String get() = "$serverId:$id"
 }
 
+data class ReadTarget(val serverId: String, val id: String, val serverLabel: String, val channel: String)
+
 data class InstanceInfo(
     val id: String,
     val name: String,
@@ -66,6 +68,9 @@ data class AppState(
     val channels: List<ChannelInfo> = emptyList(),
     val messages: List<Notice> = emptyList(),
     val busy: Boolean = false,
+    val bulkReading: Boolean = false,
+    val bulkReadDone: Int = 0,
+    val bulkReadTotal: Int = 0,
     val checking: Boolean = false,
     val probed: InstanceInfo? = null,
     val probedOrigin: String = "",

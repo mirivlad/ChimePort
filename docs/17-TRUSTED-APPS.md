@@ -15,7 +15,7 @@
 
 Для продления POST /api/v1/external/refresh принимает refresh_token и случайный retry_id. Ротация атомарна, утраченный ответ можно получить повтором с тем же retry_id; повтор использованного токена с другим retry_id отзывает устройство. Клиенты не должны отправлять cp_a_ в браузер или телефон.
 
-По access token разрешены /api/v1/external/info, /messages, /events (SSE), /messages/{id}/read и /logout. Для браузеров доступны /webpush/vapid-public-key и /webpush/subscriptions. Административный клиент TMS может удалить конкретное устройство через /external/devices/revoke либо все сессии пользователя через /external/recipients/revoke.
+По access token разрешены /api/v1/external/info, /messages, /events (SSE), /messages/{id}/read, /messages/read-batch (v0.1.8) и /logout. Для браузеров доступны /webpush/vapid-public-key и /webpush/subscriptions. Административный клиент TMS может удалить конкретное устройство через /external/devices/revoke либо все сессии пользователя через /external/recipients/revoke.
 
 ## Отзыв, браузерные подписки и безопасность
 
