@@ -12,12 +12,14 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.mirv.chimeport.data.AppState
 import top.mirv.chimeport.data.InboxMode
 import top.mirv.chimeport.data.Notice
+import top.mirv.chimeport.data.ReadTarget
 
 @Composable
 fun InboxScreen(state: AppState, model: ChimeViewModel, modifier: Modifier = Modifier) {
@@ -30,9 +32,42 @@ fun InboxScreen(state: AppState, model: ChimeViewModel, modifier: Modifier = Mod
         }
     }
     val unread = state.messages.count { it.readAt == null }
+    var pending by remember { mutableStateOf<List<ReadTarget>?>(null) }
+    val scopeName = when {
+        state.inboxMode == InboxMode.CHANNEL -> state.channels.firstOrNull {
+            it.serverId + "::" + it.slug == state.selectedChannel
+        }?.let { "канал «${it.name}»" } ?: "выбранный канал"
+        state.inboxMode == InboxMode.ALL && state.selectedServer != null -> state.servers.firstOrNull {
+            it.id == state.selectedServer
+        }?.let { "сервер «${it.label}»" } ?: "выбранный сервер"
+        else -> "все подключённые серверы"
+    }
+    var pendingScope by remember { mutableStateOf("") }
+    val hasUnread = shown.any { it.readAt == null } || state.channels.any { ch ->
+        ch.unread > 0 && when (state.inboxMode) {
+            InboxMode.UNREAD -> true
+            InboxMode.ALL -> state.selectedServer == null || ch.serverId == state.selectedServer
+            InboxMode.CHANNEL -> ch.serverId + "::" + ch.slug == state.selectedChannel
+        }
+    }
     Column(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
-            PageTitle("Входящие", "$unread непрочитанных · " + state.messages.size + " в истории")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PageTitle("Входящие", "$unread непрочитанных · " + state.messages.size + " в истории", Modifier.weight(1f))
+                if (hasUnread) {
+                    TextButton(enabled = !state.busy && !state.bulkReading, onClick = {
+                        val snapshot = model.bulkReadSnapshot()
+                        if (snapshot.isNotEmpty()) {
+                            pendingScope = scopeName
+                            pending = snapshot
+                        }
+                    }) {
+                        Icon(Icons.Outlined.DoneAll, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Прочитать все")
+                    }
+                }
+            }
             Spacer(Modifier.height(11.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -71,6 +106,13 @@ fun InboxScreen(state: AppState, model: ChimeViewModel, modifier: Modifier = Mod
             Spacer(Modifier.height(4.dp))
         }
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.bulkReading) {
+            LinearProgressIndicator(progress = { state.bulkReadDone.toFloat() / state.bulkReadTotal.coerceAtLeast(1) },
+                modifier = Modifier.fillMaxWidth())
+            Text("Отмечено ${state.bulkReadDone} из ${state.bulkReadTotal}",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall)
+        }
         if (shown.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val nothingEver = state.messages.isEmpty()
@@ -107,6 +149,14 @@ fun InboxScreen(state: AppState, model: ChimeViewModel, modifier: Modifier = Mod
                 }
             }
         }
+    }
+    pending?.let { snapshot ->
+        AlertDialog(onDismissRequest = { pending = null },
+            icon = { Icon(Icons.Outlined.DoneAll, null) },
+            title = { Text("Прочитать все?") },
+            text = { Text("Область: $pendingScope. Отметить прочитанными ${snapshot.size} уведомлений? История сохранится. Новые сообщения останутся непрочитанными.") },
+            confirmButton = { Button(onClick = { pending = null; model.markAllRead(snapshot) }) { Text("Прочитать все") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Отмена") } })
     }
     selectedKey?.let { key ->
         state.messages.firstOrNull { it.key == key }?.let { message ->

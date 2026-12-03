@@ -246,6 +246,22 @@ object Api {
              else "/api/v1/messages/$id/read", server.token, JSONObject())
     }
 
+    /** False only for older servers without this endpoint. */
+    fun readBatch(server: ServerAccount, ids: List<String>): Boolean {
+        require(ids.size in 1..200 && ids.distinct().size == ids.size &&
+            ids.all { it.toLongOrNull()?.let { n -> n > 0 } == true })
+        val path = if (server.providerOrigin.isNotEmpty()) "/api/v1/external/messages/read-batch"
+            else "/api/v1/messages/read-batch"
+        val response = try {
+            call(server.origin, path, server.token, JSONObject().put("ids", JSONArray(ids)))
+        } catch (e: ApiError) {
+            if (e.code == 404 || e.code == 405) return false
+            throw e
+        }
+        if (response.optInt("processed", -1) != ids.size) throw IOException("Сервер не подтвердил массовую отметку.")
+        return true
+    }
+
     fun unread(server: ServerAccount, id: String) {
         require(id.isNotEmpty() && id.all { it.isDigit() }) { "Неверный идентификатор сообщения" }
         call(server.origin, if (server.providerOrigin.isNotEmpty()) "/api/v1/external/messages/$id/read"

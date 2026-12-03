@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -390,7 +391,80 @@ class ChimeViewModel(application: Application) : AndroidViewModel(application) {
     fun markRead(notice: Notice) = setReadState(notice, true)
     fun markUnread(notice: Notice) = setReadState(notice, false)
 
+    fun bulkReadSnapshot(): List<ReadTarget> {
+        val s = mutable.value
+        return cache.unreadTargets().filter {
+            when (s.inboxMode) {
+                InboxMode.UNREAD -> true
+                InboxMode.ALL -> s.selectedServer == null || it.serverId == s.selectedServer
+                InboxMode.CHANNEL -> it.serverId + "::" + it.channel == s.selectedChannel
+            }
+        }
+    }
+
+    fun markAllRead(snapshot: List<ReadTarget>) {
+        if (snapshot.isEmpty() || mutable.value.bulkReading) return
+        if (changingRead.isNotEmpty()) {
+            mutable.update { it.copy(message = "Дождитесь завершения отметки отдельных уведомлений и повторите.") }
+            return
+        }
+        mutable.update { it.copy(bulkReading = true, bulkReadDone = 0, bulkReadTotal = snapshot.size, message = null) }
+        viewModelScope.launch {
+            var completed = 0
+            val errors = mutableListOf<String>()
+            try {
+                for ((serverId, targets) in snapshot.groupBy { it.serverId }) {
+                    val label = targets.first().serverLabel
+                    try {
+                        val account = cache.servers().firstOrNull { it.id == serverId }
+                            ?: throw IOException("Подключение удалено.")
+                        withContext(Dispatchers.IO) {
+                            if (Api.actualInstanceId(account) != account.instanceId)
+                                throw IOException("Идентификатор сервера изменился.")
+                        }
+                        var batchSupported = true
+                        for (chunk in targets.chunked(200)) {
+                            val ids = chunk.map { it.id }
+                            val acknowledged = mutableListOf<String>()
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    val server = Api.ensureFresh(cache, account)
+                                    if (batchSupported) batchSupported = Api.readBatch(server, ids)
+                                    if (batchSupported) acknowledged.addAll(ids)
+                                    else for (id in ids) {
+                                        currentCoroutineContext().ensureActive()
+                                        try { Api.read(Api.ensureFresh(cache, account), id) }
+                                        catch (e: ApiError) {
+                                            if (e.code != 404 || e.serverCode != "not_found") throw e
+                                        }
+                                        acknowledged.add(id)
+                                    }
+                                }
+                            } finally {
+                                // Preserve acknowledged progress even if a legacy server fails mid-batch.
+                                if (acknowledged.isNotEmpty()) {
+                                    cache.markReadBatch(serverId, acknowledged)
+                                    completed += acknowledged.size
+                                    runCatching { LiveNotifications.dismissBatch(getApplication(), serverId, label, acknowledged) }
+                                    reload()
+                                    mutable.update { it.copy(bulkReadDone = completed) }
+                                    ChangeBus.emit()
+                                }
+                            }
+                        }
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { errors.add("$label: " + describe(e)) }
+                }
+            } finally {
+                mutable.update { it.copy(bulkReading = false, message =
+                    if (errors.isEmpty()) "Отмечено прочитанными: $completed."
+                    else "Отмечено $completed из ${snapshot.size}. Не удалось завершить: " + errors.joinToString("; ")) }
+            }
+        }
+    }
+
     fun setReadState(notice: Notice, shouldRead: Boolean) {
+        if (mutable.value.bulkReading) return
         val account = cache.servers().firstOrNull { it.id == notice.serverId } ?: return
         if (!changingRead.add(notice.key)) return
         viewModelScope.launch {

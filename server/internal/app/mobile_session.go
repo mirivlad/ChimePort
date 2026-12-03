@@ -9,7 +9,7 @@ const mobileSessionExpiry = "9999-12-31T23:59:59Z"
 func mobileAllowed(pattern string) bool {
 	switch pattern {
 	case "GET /api/v1/me", "GET /api/v1/channels", "GET /api/v1/messages", "GET /api/v1/events",
-		"POST /api/v1/messages/{id}/read", "DELETE /api/v1/messages/{id}/read",
+		"POST /api/v1/messages/read-batch", "POST /api/v1/messages/{id}/read", "DELETE /api/v1/messages/{id}/read",
 		"POST /api/v1/auth/logout", "POST /api/v1/auth/remember":
 		return true
 	}

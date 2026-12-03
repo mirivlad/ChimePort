@@ -246,6 +246,33 @@ class Cache(context: Context) : SQLiteOpenHelper(context, "chimeport.sqlite", nu
     }
 
     @Synchronized
+    fun unreadTargets(): List<ReadTarget> {
+        val result = mutableListOf<ReadTarget>()
+        readableDatabase.rawQuery(
+            "SELECT m.server_id,m.id,a.label,m.channel_slug FROM messages m JOIN accounts a ON a.id=m.server_id WHERE m.read_at IS NULL", null
+        ).use { c ->
+            while (c.moveToNext()) result += ReadTarget(c.getString(0), c.getString(1), c.getString(2), c.getString(3))
+        }
+        return result
+    }
+
+    @Synchronized
+    fun markReadBatch(serverId: String, ids: List<String>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val timestamp = java.time.Instant.now().toString()
+            for (chunk in ids.chunked(200)) {
+                val placeholders = chunk.joinToString(",") { "?" }
+                db.execSQL("UPDATE messages SET read_at=? WHERE server_id=? AND read_at IS NULL AND id IN ($placeholders)",
+                    (listOf(timestamp, serverId) + chunk).toTypedArray())
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    @Synchronized
     fun markUnread(serverId: String, id: String) {
         writableDatabase.execSQL(
             "UPDATE messages SET read_at=NULL WHERE server_id=? AND id=?",

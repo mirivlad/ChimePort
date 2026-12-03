@@ -180,6 +180,12 @@ object LiveNotifications {
         updateSummary(context, notice.serverId, notice.serverLabel)
     }
 
+    fun dismissBatch(context: Context, serverId: String, serverLabel: String, ids: List<String>) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        ids.forEach { manager.cancel(AlertProfiles.notificationTag(serverId, it), MESSAGE_ID) }
+        updateSummary(context, serverId, serverLabel)
+    }
+
     fun forgetServer(context: Context, serverId: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.activeNotifications.filter {
