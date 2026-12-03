@@ -82,6 +82,9 @@ func TestWebPushMigrationFromV3AndStableVAPIDKeys(t *testing.T) {
 	if strings.Contains(encrypted, first.vapidPublic) || len(encrypted) < 50 {
 		t.Fatal("VAPID private material not encrypted in SQLite")
 	}
+	if _, err := store.DB.Exec("ALTER TABLE sessions DROP COLUMN mode"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.DB.Exec("DROP TABLE webpush_subscriptions"); err != nil {
 		t.Fatal(err)
 	}
@@ -96,8 +99,8 @@ func TestWebPushMigrationFromV3AndStableVAPIDKeys(t *testing.T) {
 	}
 	defer reopened.DB.Close()
 	var version int
-	if err := reopened.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 5 {
-		t.Fatalf("migration to schema 4: %d %v", version, err)
+	if err := reopened.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
+		t.Fatalf("migration to schema 6: %d %v", version, err)
 	}
 	second, err := New(reopened, "http://localhost:8080")
 	if err != nil {
@@ -249,7 +252,7 @@ func TestWebPushBackupRestoresVAPIDIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest.SchemaVersion != 5 {
+	if manifest.SchemaVersion != 6 {
 		t.Fatalf("wrong backup schema: %d", manifest.SchemaVersion)
 	}
 	if _, err = maintenance.Verify(archive); err != nil {

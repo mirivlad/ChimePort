@@ -44,6 +44,7 @@ function setAuth(user) {
   $('app-panel').hidden = !user;
   $('logout').hidden = !user;
   $('change-password').hidden = !user;
+  $('revoke-mobile').hidden = !user;
   $('identity').textContent = user ? `${user.username} · ${user.role === 'admin' ? 'администратор' : 'пользователь'}` : '';
   $('admin-tab').hidden = !user || user.role !== 'admin';
 }
@@ -530,6 +531,13 @@ $('edit-entity-form').addEventListener('submit', async (event) => {
     await refreshAll();
     notice('Изменения сохранены');
   } catch (err) { notice('Не удалось сохранить: ' + err.message, true); }
+});
+$('revoke-mobile').addEventListener('click', async () => {
+  if (!confirm('Завершить все постоянные сеансы ChimePort на Android? Веб-сеанс и пароль не изменятся.')) return;
+  try {
+    const data = await api('/me/revoke-mobile-sessions', { method: 'POST' });
+    notice('Завершено мобильных сеансов: ' + data.revoked);
+  } catch (err) { notice('Не удалось завершить сеансы: ' + err.message, true); }
 });
 $('change-password').addEventListener('click', () => {
   $('password-form').reset();

@@ -10,7 +10,7 @@
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 [![Угостить разработчика кофе / Buy me a coffee](https://img.shields.io/badge/Support-Buy%20me%20a%20coffee-7055a5?style=flat-square&logo=buymeacoffee&logoColor=white)](https://mirv.top/support/)
 
-**Версии:** сервер и веб-панель **v0.1.6** · Android APK выпускается отдельно (внутренняя версия `0.9.0-alpha`). [Скачать релизы](https://github.com/mirivlad/ChimePort/releases).
+**Версии:** сервер и веб-панель **v0.1.7** · Android APK выпускается отдельно: `0.9.1` с обновлением из приложения. [Скачать релизы](https://github.com/mirivlad/ChimePort/releases).
 
 ## Trusted Applications
 
@@ -64,7 +64,7 @@ Home Assistant / MirvMon / Zabbix / скрипты
 | Stack name | `chimeport` |
 | Environment variable | `CHIMEPORT_PUBLIC_URL=https://notify.example.org` |
 
-Домен замените своим. Compose по умолчанию использует образ `ghcr.io/mirivlad/chimeport:v0.1.6` и постоянный том данных. Приложение слушает только `127.0.0.1:8080` на хосте; снаружи обеспечьте HTTPS, например Caddy или Nginx.
+Домен замените своим. Compose по умолчанию использует образ `ghcr.io/mirivlad/chimeport:v0.1.7` и постоянный том данных. Приложение слушает только `127.0.0.1:8080` на хосте; снаружи обеспечьте HTTPS, например Caddy или Nginx.
 
 ### Docker Compose без Portainer
 
@@ -104,11 +104,11 @@ unset CHIMEPORT_TOKEN
 
 ## Android
 
-APK загружается из [релиза v0.1.1](https://github.com/mirivlad/ChimePort/releases/tag/v0.1.1). Приложение принимает **адрес вашего сервера** и учётные данные обычного пользователя; не требуется аккаунт Google или общий хаб. К одному клиенту можно добавить несколько разных серверов. Проверьте разрешения на уведомления и ограничения фоновой работы Android. [Руководство клиента](android/README.md).
+APK загружается из [релизов Android](https://github.com/mirivlad/ChimePort/releases). Приложение принимает **адрес вашего сервера** и учётные данные обычного пользователя; не требуется аккаунт Google или общий хаб. К одному клиенту можно добавить несколько разных серверов. Проверьте разрешения на уведомления и ограничения фоновой работы Android. [Руководство клиента](android/README.md).
 
 ## Обновления и резервные копии
 
-Для Portainer предпочтительнее фиксировать `CHIMEPORT_IMAGE=ghcr.io/mirivlad/chimeport:v0.1.6` (или неизменяемый digest/`sha-...`), а не постоянно движущийся `:main`.
+Для Portainer предпочтительнее фиксировать `CHIMEPORT_IMAGE=ghcr.io/mirivlad/chimeport:v0.1.7` (или неизменяемый digest/`sha-...`), а не постоянно движущийся `:main`.
 
 Перед redeploy создайте и **проверьте** архив из SQLite + `token-key`. Не удаляйте постоянный том данных при обновлении; при несовместимой схеме откатывайте код **вместе с соответствующим бэкапом**, не запускайте старую версию поверх новой БД. [Резервирование, проверка, восстановление и откат](docs/13-BACKUP-RESTORE.md).
 

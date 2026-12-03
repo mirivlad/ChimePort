@@ -80,6 +80,8 @@ func (a *App) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /api/v1/auth/login", a.login)
 	mux.HandleFunc("POST /api/v1/auth/logout", a.logout)
+	mux.HandleFunc("POST /api/v1/auth/remember", a.rememberMobileSession)
+	mux.HandleFunc("POST /api/v1/me/revoke-mobile-sessions", a.revokeMobileSessions)
 	mux.HandleFunc("POST /api/v1/me/change-password", a.changePassword)
 	mux.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, r *http.Request) {
 		p, ok := a.authorize(w, r)
@@ -308,9 +310,15 @@ func (a *App) events(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case id := <-stream:
+			if _, err := a.principal(r); err != nil {
+				return
+			}
 			fmt.Fprintf(w, "event: messages_available\ndata: {\"last_id\":\"%d\"}\n\n", id)
 			flusher.Flush()
 		case <-tick.C:
+			if _, err := a.principal(r); err != nil {
+				return
+			}
 			fmt.Fprint(w, ": keepalive\n\n")
 			flusher.Flush()
 		case <-r.Context().Done():

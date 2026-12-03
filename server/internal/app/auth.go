@@ -56,9 +56,10 @@ func newSecret(prefix string) (string, string, error) {
 func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 
 type Principal struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
-	Role     string `json:"role"`
+	ID          int64  `json:"id"`
+	Username    string `json:"username"`
+	Role        string `json:"role"`
+	sessionMode string
 }
 
 func (a *App) principal(r *http.Request) (Principal, error) {
@@ -72,7 +73,10 @@ func (a *App) principal(r *http.Request) (Principal, error) {
 		return Principal{}, sql.ErrNoRows
 	}
 	var p Principal
-	err := a.Store.DB.QueryRowContext(r.Context(), `SELECT u.id,u.username,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.disabled=0`, digest(token), now()).Scan(&p.ID, &p.Username, &p.Role)
+	err := a.Store.DB.QueryRowContext(r.Context(), `SELECT u.id,u.username,u.role,s.mode FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.disabled=0`, digest(token), now()).Scan(&p.ID, &p.Username, &p.Role, &p.sessionMode)
+	if err == nil && p.sessionMode == "mobile" && bearerToken(r) == "" {
+		return Principal{}, sql.ErrNoRows
+	}
 	return p, err
 }
 func bearerToken(r *http.Request) string {
@@ -86,6 +90,10 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) (Principal, bool
 	p, err := a.principal(r)
 	if err != nil {
 		failure(w, http.StatusUnauthorized, "unauthorized", "Sign in required")
+		return Principal{}, false
+	}
+	if p.sessionMode == "mobile" && !mobileAllowed(r.Pattern) {
+		failure(w, 403, "mobile_scope", "Mobile session is restricted to notifications")
 		return Principal{}, false
 	}
 	if bearerToken(r) == "" && r.Method != "GET" && r.Method != "HEAD" {
