@@ -74,11 +74,28 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 5 {
+	if version > 6 {
 		return fmt.Errorf("unsupported database schema %d", version)
 	}
-	if version == 5 {
+	if version == 6 {
 		return nil
+	}
+	if version == 5 {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		for _, q := range []string{
+			"ALTER TABLE sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'legacy' CHECK(mode IN ('legacy','web','api','mobile'))",
+			"UPDATE sessions SET mode='web' WHERE id IN (SELECT session_id FROM webpush_subscriptions)",
+			"PRAGMA user_version=6",
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return fmt.Errorf("migration v6: %w", err)
+			}
+		}
+		return tx.Commit()
 	}
 	if version == 4 {
 		tx, err := db.Begin()
@@ -106,7 +123,10 @@ func migrate(db *sql.DB) error {
 				return fmt.Errorf("migration v5: %w", err)
 			}
 		}
-		return tx.Commit()
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		return migrate(db)
 	}
 	if version == 3 {
 		tx, err := db.Begin()

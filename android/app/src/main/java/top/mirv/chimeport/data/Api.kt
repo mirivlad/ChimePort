@@ -12,19 +12,37 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 
-class ApiError(val code: Int, text: String) : IOException(text)
+class ApiError(val code: Int, text: String, val serverCode: String? = null) : IOException(text)
 
 object Api {
     private val refreshLocks = ConcurrentHashMap<String, Any>()
+    // Older self-hosted servers remain usable. Re-probe after an upgrade.
+    private val rememberUnsupportedUntil = ConcurrentHashMap<String, Long>()
+    private const val PERSISTENT = Long.MAX_VALUE
 
     /** Rotate at most once per connection, shared by foreground and background sync. */
     fun ensureFresh(cache: Cache, account: ServerAccount): ServerAccount {
-        if (account.providerOrigin.isEmpty()) return account
         val lock = refreshLocks.getOrPut(account.id) { Any() }
         synchronized(lock) {
             val current = cache.servers().firstOrNull { it.id == account.id }
                 ?: throw IOException("Подключение удалено.")
-            if (current.providerOrigin.isEmpty()) return current
+            if (current.providerOrigin.isEmpty()) {
+                if (current.token.isBlank() || current.accessExpiresAt == PERSISTENT ||
+                    (rememberUnsupportedUntil[current.id] ?: 0L) > System.currentTimeMillis()) return current
+                try {
+                    // Verify the identity before sending an existing credential to an upgraded instance.
+                    if (actualInstanceId(current) != current.instanceId) throw IOException("Идентификатор сервера изменился.")
+                    val response = call(current.origin, "/api/v1/auth/remember", current.token, JSONObject())
+                    if (!response.optBoolean("persistent")) throw IOException("Сервер не подтвердил постоянную сессию.")
+                    cache.markDirectPersistent(current.id, current.token)
+                    return cache.servers().firstOrNull { it.id == current.id } ?: throw IOException("Подключение удалено.")
+                } catch (e: ApiError) {
+                    if (e.code != 404 && e.code != 405 && e.code != 403) throw e
+                    // A legacy server or an explicitly non-upgradeable session still supports normal API calls.
+                    rememberUnsupportedUntil[current.id] = System.currentTimeMillis() + 300_000L
+                    return current
+                }
+            }
             val expiresSoon = current.accessExpiresAt == 0L ||
                 System.currentTimeMillis() + 120_000L >= current.accessExpiresAt
             if (!expiresSoon) return current
@@ -92,7 +110,7 @@ object Api {
                     in 500..599 -> "Сервер временно недоступен (HTTP $status)."
                     else -> message ?: "HTTP $status"
                 }
-                throw ApiError(status, detail)
+                throw ApiError(status, detail, objectValue.optJSONObject("error")?.optString("code"))
             }
             return objectValue
         } catch (e: javax.net.ssl.SSLException) {
@@ -174,12 +192,16 @@ object Api {
     }
 
     fun login(origin: String, username: String, password: String): SessionInfo {
-        val value = call(origin, "/api/v1/auth/login", post = JSONObject()
-            .put("username", username.trim())
-            .put("password", password)
-            .put("mode", "api"))
+        val payload = JSONObject().put("username", username.trim()).put("password", password)
+        val value = try {
+            call(origin, "/api/v1/auth/login", post = payload.put("mode", "mobile"))
+        } catch (e: ApiError) {
+            if (e.code != 400 || e.serverCode != "invalid_mode") throw e
+            call(origin, "/api/v1/auth/login", post = payload.put("mode", "api"))
+        }
         val user = value.getJSONObject("user")
-        return SessionInfo(value.getString("access_token"), user.getString("username"), user.getLong("id"))
+        return SessionInfo(value.getString("access_token"), user.getString("username"), user.getLong("id"),
+            accessExpiresAt = if (value.optBoolean("persistent")) PERSISTENT else 0L)
     }
 
     fun channels(server: ServerAccount): List<ChannelInfo> {

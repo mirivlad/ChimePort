@@ -160,6 +160,7 @@ func TestUpgradeV2ToV4(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sql := range []string{
+		"ALTER TABLE sessions DROP COLUMN mode",
 		"DROP TABLE publication_windows",
 		"DROP TABLE retention_watermarks",
 		"DROP TABLE webpush_subscriptions",
@@ -177,7 +178,7 @@ func TestUpgradeV2ToV4(t *testing.T) {
 	}
 	defer upgraded.DB.Close()
 	var version int
-	if err := upgraded.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 5 {
+	if err := upgraded.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
 		t.Fatalf("unexpected schema %d: %v", version, err)
 	}
 }

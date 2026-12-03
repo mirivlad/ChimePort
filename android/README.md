@@ -140,3 +140,7 @@ this operation:
 Until then release CI prefers the protected secret when present, falling
 back to the SAME original cache; if neither exists the build fails rather
 than silently rotating certificates. Never commit private key material.
+
+## Следующее обновление (0.9.1-alpha, versionCode 13)
+
+На сервере со schema 6 действующая авторизация собственного аккаунта переводится в постоянную при первом успешном подключении; истёкший токен не восстанавливается. Устанавливать APK поверх предыдущего с той же подписью, не удаляя приложение и не очищая данные. TMS сохраняет свой механизм refresh. Старый сервер работает в прежнем семидневном режиме.

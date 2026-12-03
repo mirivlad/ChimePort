@@ -10,8 +10,8 @@ android {
         applicationId = "top.mirv.chimeport"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.9.0-alpha"
+        versionCode = 13
+        versionName = "0.9.1-alpha"
     }
     // Main CI uses an explicit key. PR/local debug builds use default debug signing.
     signingConfigs {

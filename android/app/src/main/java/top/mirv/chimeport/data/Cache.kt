@@ -121,6 +121,16 @@ class Cache(context: Context) : SQLiteOpenHelper(context, "chimeport.sqlite", nu
         return servers().first { it.id == id }
     }
 
+    /** Mark only the exact existing direct session; concurrent relogin/removal wins. */
+    @Synchronized
+    fun markDirectPersistent(id: String, expectedToken: String) {
+        val current = servers().firstOrNull { it.id == id } ?: return
+        if (current.providerOrigin.isNotEmpty() || current.token != expectedToken) return
+        writableDatabase.update("accounts", ContentValues().apply {
+            put("access_expires_at", Long.MAX_VALUE)
+        }, "id=?", arrayOf(id))
+    }
+
     /** Stable retry secret survives connection loss between server rotation and DB commit. */
     @Synchronized
     fun refreshRetryId(id: String): String {

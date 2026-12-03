@@ -34,8 +34,8 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	if in.Mode == "" {
 		in.Mode = "web"
 	}
-	if in.Mode != "web" && in.Mode != "api" {
-		failure(w, 400, "invalid_mode", "Use web or api")
+	if in.Mode != "web" && in.Mode != "api" && in.Mode != "mobile" {
+		failure(w, 400, "invalid_mode", "Use web, api or mobile")
 		return
 	}
 	if in.Mode == "web" && r.Header.Get("Origin") != a.PublicURL {
@@ -67,12 +67,24 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		a.err(w, err)
 		return
 	}
-	_, err = a.Store.DB.ExecContext(r.Context(), "INSERT INTO sessions(user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?)", p.ID, digestValue, time.Now().UTC().Add(7*24*time.Hour).Format(time.RFC3339Nano), now())
+	expiry := time.Now().UTC().Add(7 * 24 * time.Hour).Format(time.RFC3339Nano)
+	if in.Mode == "mobile" {
+		expiry = mobileSessionExpiry
+	}
+	// Guard against a concurrent password change or account disable after verification.
+	inserted, err := a.Store.DB.ExecContext(r.Context(), "INSERT INTO sessions(user_id,token_hash,expires_at,created_at,mode) SELECT id,?,?,?,? FROM users WHERE id=? AND password_hash=? AND disabled=0", digestValue, expiry, now(), in.Mode, p.ID, hash)
 	if err != nil {
 		a.err(w, err)
 		return
 	}
-	if in.Mode == "web" {
+	if count, _ := inserted.RowsAffected(); count != 1 {
+		failure(w, 401, "invalid_credentials", "Account changed during sign in")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if in.Mode == "mobile" {
+		respond(w, 200, map[string]any{"user": p, "access_token": token, "token_type": "Bearer", "persistent": true})
+	} else if in.Mode == "web" {
 		http.SetCookie(w, sessionCookie(token, a.secure))
 		respond(w, 200, map[string]any{"user": p, "expires_in": 604800})
 	} else {
