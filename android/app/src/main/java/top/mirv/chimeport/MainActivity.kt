@@ -54,14 +54,21 @@ private val darkColors = darkColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
+    private val updatesIntent = MutableStateFlow(false)
     private val notificationIntent = MutableStateFlow<Pair<String, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         notificationIntent.value = extractNotice(intent)
         LiveNotifications.ensureChannel(this)
+        AppUpdates.schedule(this)
+        updatesIntent.value = intent?.action == AppUpdates.OPEN_UPDATES
         setContent {
             val model: ChimeViewModel = viewModel()
+            val openUpdates by updatesIntent.collectAsState()
+            LaunchedEffect(openUpdates) {
+                if (openUpdates) { model.cancelAdd(); model.openTab(Tab.SETTINGS); updatesIntent.value = false }
+            }
             val target by notificationIntent.collectAsState()
             LaunchedEffect(target) {
                 target?.let { (serverId, messageId) ->
@@ -87,6 +94,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         notificationIntent.value = extractNotice(intent)
+        updatesIntent.value = intent.action == AppUpdates.OPEN_UPDATES
     }
 
     private fun extractNotice(intent: Intent?): Pair<String, String>? {

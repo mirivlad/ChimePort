@@ -76,6 +76,7 @@ fun WelcomeScreen(state: AppState, model: ChimeViewModel) {
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
+        if (!canCancel) { UpdateCard(); Spacer(Modifier.height(16.dp)) }
 
         ElevatedCard(
             modifier = Modifier.fillMaxWidth(),

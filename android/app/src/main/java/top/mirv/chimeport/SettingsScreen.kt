@@ -70,6 +70,8 @@ fun SettingsScreen(state: AppState, model: ChimeViewModel, modifier: Modifier = 
         }
         Spacer(Modifier.height(15.dp))
         val context = LocalContext.current
+        UpdateCard()
+        Spacer(Modifier.height(15.dp))
         ElevatedCard(
             colors = CardDefaults.elevatedCardColors(
                 containerColor = MaterialTheme.colorScheme.surface),
@@ -221,7 +223,7 @@ fun SettingsScreen(state: AppState, model: ChimeViewModel, modifier: Modifier = 
                     Text("Об этом приложении", style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold)
                 }
-                Text("ChimePort · Android alpha 0.7.0",
+                Text("ChimePort · Android ${AppUpdates.version(context)}",
                     style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "Все серверы независимы, сообщения хранятся у владельца сервера, " +

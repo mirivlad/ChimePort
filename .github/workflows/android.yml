@@ -1,4 +1,4 @@
-name: Android APK and prerelease
+name: Android APK and release
 on:
   push:
     branches: [main]
@@ -64,23 +64,27 @@ jobs:
         working-directory: android
         run: gradle --no-daemon --stacktrace :app:assembleDebug
       - name: Prepare APK and checksum
-        run: |
-          mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/ChimePort-android-alpha.apk
-          cd dist
-          sha256sum ChimePort-android-alpha.apk > SHA256SUMS.txt
+        run: bash android/scripts/prepare-release.sh android/app/build/outputs/apk/debug/app-debug.apk
       - name: Verify actual distributable APK signing certificate
         shell: bash
-        run: bash android/scripts/verify-distribution-signature.sh dist/ChimePort-android-alpha.apk
+        run: bash android/scripts/verify-distribution-signature.sh "dist/$APK_ASSET"
       - uses: actions/upload-artifact@v4
         with:
           name: ChimePort-android-apk
           path: dist/
-      - name: Publish GitHub prerelease from main
+      - name: Publish versioned Android release from main
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="android-alpha-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG"             dist/ChimePort-android-alpha.apk             dist/SHA256SUMS.txt             --target "$GITHUB_SHA"             --title "ChimePort Android alpha · build ${GITHUB_RUN_NUMBER}"             --notes "Installable alpha APK for testing: per-channel sounds, vibration and priority; grouped notifications; tap to open an event. Optional background foreground-service delivery is best effort; force-stop and battery restrictions can interrupt it. Signed and checked against pinned alpha certificate; not a production-signed build."             --prerelease --latest=false
+          TAG="android-v$APK_VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite. Bump versionName and versionCode for a new APK."
+            exit 0
+          fi
+          notes="android/releases/$APK_VERSION.md"
+          test -s "$notes"
+          gh release create "$TAG" "dist/$APK_ASSET" dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "ChimePort Android $APK_VERSION" \
+            --notes-file "$notes" --latest=false
